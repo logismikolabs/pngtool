@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="./assets/social-preview.jpg" alt="pngtool by Logismiko Labs: Pure-Node PNG decode/encode, perceptual hashing, pixel diffing, and vertical tiling" width="100%" />
+</p>
+
 # pngtool
 
 > Pure-Node PNG decode/encode, perceptual hashing, pixel diffing, and vertical tiling for screenshots. Zero dependencies.
@@ -33,6 +37,14 @@ It was extracted from [`screencheck`](https://github.com/logismikolabs/screenche
 - **Vertical tiling**: `slicePngVertically` slices tall full-page PNGs into overlapping tiles so downstream reviewers (human or vision model) do not miss small defects to downscaling.
 
 Limits, stated plainly: decoding supports 8-bit, non-interlaced PNGs (grayscale, RGB, indexed, grayscale+alpha, RGBA). Interlaced or 16-bit files decode to `null` instead of partial pixels.
+
+---
+
+## How It Works
+
+<p align="center">
+  <img src="./assets/architecture.jpg" alt="pngtool pipeline: Decode, Inspect, Compare, Tile and Encode" width="100%" />
+</p>
 
 ---
 
@@ -121,6 +133,11 @@ See [CHANGELOG.md](./CHANGELOG.md) for release history.
 
 ---
 
+<p align="center">
+  <a href="https://github.com/logismikolabs">
+    <img src="./assets/logismikolabs.jpg" alt="Logismiko Labs: Measured tools for shipping software." width="560" />
+  </a>
+</p>
 <p align="center">
   Built and maintained by <a href="https://github.com/logismikolabs"><strong>Logismiko Labs</strong></a> · <a href="mailto:logismikolabs@gmail.com">logismikolabs@gmail.com</a>
 </p>
