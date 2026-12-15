@@ -32,6 +32,7 @@
       </a>
       <nav class="nav-links">
         <a href="#features">Features</a>
+        <a href="#workflow">Workflow</a>
         <a href="#usage">Usage</a>
         <a href="https://logismikolabs.github.io/">Logismiko Labs</a>
         <a href="https://github.com/logismikolabs/pngtool">GitHub</a>
@@ -78,7 +79,10 @@ const diff = await comparePngImages(
 
     <section id="features" class="section">
       <div class="container">
-        <h2>Core Capabilities</h2>
+        <div class="section-header">
+          <h2>Core Capabilities</h2>
+          <p>Everything a screenshot pipeline needs from raw PNG bytes, with no dependencies to audit.</p>
+        </div>
         <div class="feature-grid">
           <article class="feature-card">
             <h3>Pure-Node Codec</h3>
@@ -96,13 +100,47 @@ const diff = await comparePngImages(
             <h3>Vertical Tiling</h3>
             <p>Tall full-page screenshots slice into overlapping tiles so small defects survive downstream review at full resolution.</p>
           </article>
+          <article class="feature-card">
+            <h3>JPEG Dimensions</h3>
+            <p><code>inspectImage</code> also parses JPEG headers for dimensions, with the same SHA-256 metadata as PNG inputs.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Deterministic Encoding</h3>
+            <p>Encoding writes filter-None rows through zlib deflate: the same pixels produce the same bytes, so generated fixtures stay diffable in review.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="workflow" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>How It Works</h2>
+          <p>Decode once, then inspect, compare, or slice as your pipeline needs.</p>
+        </div>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>1. Decode</h3>
+            <p><code>decodePngBuffer</code> inflates IDAT chunks and reverses all five PNG filters into raw pixels, or returns <code>null</code> for unsupported variants.</p>
+          </article>
+          <article class="feature-card">
+            <h3>2. Inspect and Hash</h3>
+            <p>Dimensions, SHA-256, sampled uniformity, and a 64-bit dHash describe a screenshot in one pass, with no full decode cost beyond sampling.</p>
+          </article>
+          <article class="feature-card">
+            <h3>3. Diff or Tile</h3>
+            <p>Pixel-diff two renders into counts, ratios, and a highlighted PNG, or slice tall pages into overlapping tiles for detailed review.</p>
+          </article>
         </div>
       </div>
     </section>
 
     <section id="usage" class="section">
       <div class="container">
-        <h2>Programmatic Usage</h2>
+        <div class="section-header">
+          <h2>Quick Start</h2>
+          <p>Import the functions you need; there is no CLI and nothing to configure.</p>
+        </div>
         <div class="code-card">
           <div class="code-head">
             <span>TypeScript</span>
@@ -126,8 +164,15 @@ const diff = await comparePngImages('./baseline.png', './current.png', './diff.p
 
   <footer class="site-footer">
     <div class="container footer-row">
-      <span>MIT License · Logismiko Labs</span>
-      <span><a href="https://github.com/logismikolabs/pngtool">GitHub</a></span>
+      <div>
+        <strong>pngtool</strong> by <a href="https://logismikolabs.github.io/">Logismiko Labs</a> · MIT License
+      </div>
+      <div>
+        <a href="./llms.txt">llms.txt</a> ·
+        <a href="https://github.com/logismikolabs/pngtool">GitHub</a> ·
+        <a href="https://github.com/logismikolabs/pngtool/releases">Releases</a> ·
+        <a href="mailto:logismikolabs@gmail.com">logismikolabs@gmail.com</a>
+      </div>
     </div>
   </footer>
 
