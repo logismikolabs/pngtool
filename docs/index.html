@@ -15,10 +15,12 @@
   <meta property="og:title" content="pngtool: Pure-Node PNG Toolkit for Screenshots" />
   <meta property="og:description" content="Decode, inspect, diff, and tile PNG screenshots with zero dependencies. Extracted from screencheck." />
   <meta property="og:url" content="https://logismikolabs.github.io/pngtool/" />
+  <meta property="og:image" content="https://logismikolabs.github.io/pngtool/assets/social-preview.jpg" />
 
-  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="pngtool: Pure-Node PNG Toolkit for Screenshots" />
   <meta name="twitter:description" content="Zero-dependency PNG decode/encode, dHash inspection, pixel diffing, and tiling for screenshots." />
+  <meta name="twitter:image" content="https://logismikolabs.github.io/pngtool/assets/social-preview.jpg" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -33,6 +35,7 @@
       <nav class="nav-links">
         <a href="#features">Features</a>
         <a href="#workflow">Workflow</a>
+        <a href="#benchmarks">Benchmarks</a>
         <a href="#usage">Usage</a>
         <a href="https://logismikolabs.github.io/">Logismiko Labs</a>
         <a href="https://github.com/logismikolabs/pngtool">GitHub</a>
@@ -62,17 +65,8 @@
             <button class="copy-btn" type="button" onclick="copyInstall()">Copy</button>
           </div>
         </div>
-        <div class="code-card">
-          <div class="code-head">
-            <span>TypeScript</span>
-            <span>API</span>
-          </div>
-          <pre><code>const meta = await inspectImage('./page--desktop.png');
-// { width, height, sha256, uniformityRatio, dhash }
-
-const dist = hammingDistance(meta.dhash!, other.dhash!);
-const diff = await comparePngImages(
-  './baseline.png', './current.png', './diff.png');</code></pre>
+        <div class="hero-card">
+          <img src="../assets/social-preview.jpg" alt="pngtool by Logismiko Labs: Pure-Node PNG decode and encode, dHash, pixel diff and tiling" />
         </div>
       </div>
     </section>
@@ -112,26 +106,86 @@ const diff = await comparePngImages(
       </div>
     </section>
 
-    <section id="workflow" class="section">
+    <section id="workflow" class="section section-muted">
       <div class="container">
         <div class="section-header">
           <h2>How It Works</h2>
           <p>Decode once, then inspect, compare, or slice as your pipeline needs.</p>
         </div>
-        <div class="feature-grid">
-          <article class="feature-card">
-            <h3>1. Decode</h3>
-            <p><code>decodePngBuffer</code> inflates IDAT chunks and reverses all five PNG filters into raw pixels, or returns <code>null</code> for unsupported variants.</p>
+        <div class="pipe">
+          <article class="pipe-step">
+            <span class="pipe-num">Input</span>
+            <h3>PNG bytes</h3>
+            <p>Screenshots from screencap, Playwright, or any renderer. PNG and JPEG headers parse head-first.</p>
           </article>
-          <article class="feature-card">
-            <h3>2. Inspect and Hash</h3>
-            <p>Dimensions, SHA-256, sampled uniformity, and a 64-bit dHash describe a screenshot in one pass, with no full decode cost beyond sampling.</p>
+          <article class="pipe-step">
+            <span class="pipe-num">Step 1</span>
+            <h3>Decode</h3>
+            <p><code>node:zlib</code> inflate plus all five PNG filters into raw pixels. Unsupported variants return <code>null</code>, never partial pixels.</p>
           </article>
-          <article class="feature-card">
-            <h3>3. Diff or Tile</h3>
-            <p>Pixel-diff two renders into counts, ratios, and a highlighted PNG, or slice tall pages into overlapping tiles for detailed review.</p>
+          <article class="pipe-step">
+            <span class="pipe-num">Step 2</span>
+            <h3>Inspect and Hash</h3>
+            <p>SHA-256, sampled uniformity, and a 64-bit dHash describe the image in one pass.</p>
+          </article>
+          <article class="pipe-step">
+            <span class="pipe-num">Step 3</span>
+            <h3>Diff or Tile</h3>
+            <p>Pixel diffs with highlighted PNGs, or overlapping tiles for tall pages, ready for review or gates.</p>
           </article>
         </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Measured Benchmarks</h2>
+          <p>Median of five runs after a warmup run, on gradient PNG fixtures generated with <code>encodePng</code>, Node.js v24.22.3, December 15, 2026.</p>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">Decode</div>
+            <div class="metric-value">30 ms</div>
+            <div class="metric-sub">1440x900 RGBA · 753 KB file</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Inspect</div>
+            <div class="metric-value">29 ms</div>
+            <div class="metric-sub">with SHA-256 and dHash</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Pixel Diff</div>
+            <div class="metric-value">60 ms</div>
+            <div class="metric-sub">per 1440x900 pair</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-label">Tile a Tall Page</div>
+            <div class="metric-value">529 ms</div>
+            <div class="metric-sub">6000 px page into 4 tiles</div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Operation</th><th>Input</th><th>Median</th><th>Notes</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Decode</td><td>1440x900 RGBA PNG (753 KB)</td><td>29.8 ms</td><td><code>decodePngBuffer</code>, all five filters</td></tr>
+              <tr><td>Inspect</td><td>Same file on disk</td><td>28.6 ms</td><td><code>inspectImage</code> incl. read, hash, uniformity</td></tr>
+              <tr><td>Pixel diff (identical)</td><td>1440x900 pair</td><td>60.2 ms</td><td><code>comparePngImages</code>, threshold 10</td></tr>
+              <tr><td>Pixel diff (shifted)</td><td>1440x900 pair, 100% pixels changed</td><td>60.4 ms</td><td>1,296,000 changed pixels reported</td></tr>
+              <tr><td>Vertical tiling</td><td>1440x6000 PNG (5.0 MB)</td><td>528.6 ms</td><td><code>slicePngVertically</code> at 2000 px, 4 tiles written</td></tr>
+              <tr><td>Hamming distance</td><td>Two 64-bit dHashes</td><td>under 0.5 ms</td><td>Below timer resolution per call</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Gradient fixtures compress differently from real screenshots, so treat file sizes as
+          fixture-specific. The stable takeaway is the order of magnitude: a full
+          1440x900 inspection costs about as much as one decode, and a diff pair fits in a
+          unit-test budget.
+        </p>
       </div>
     </section>
 
@@ -146,9 +200,11 @@ const diff = await comparePngImages(
             <span>TypeScript</span>
             <span>API</span>
           </div>
-          <pre><code>import { comparePngImages, inspectImage, slicePngVertically } from 'pngtool';
+          <pre><code>import { comparePngImages, hammingDistance, inspectImage, slicePngVertically } from 'pngtool';
 
 const meta = await inspectImage('./full-page.png');
+const other = await inspectImage('./login--desktop.png');
+const distance = hammingDistance(meta.dhash!, other.dhash!); // small means near-identical
 const tiles = await slicePngVertically('./full-page.png', './tiles', 2000);
 const diff = await comparePngImages('./baseline.png', './current.png', './diff.png');</code></pre>
         </div>
