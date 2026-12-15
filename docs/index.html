@@ -69,7 +69,7 @@
           <pre><code>const meta = await inspectImage('./page--desktop.png');
 // { width, height, sha256, uniformityRatio, dhash }
 
-const dist = hammingDistance(meta.dhash, other.dhash);
+const dist = hammingDistance(meta.dhash!, other.dhash!);
 const diff = await comparePngImages(
   './baseline.png', './current.png', './diff.png');</code></pre>
         </div>
