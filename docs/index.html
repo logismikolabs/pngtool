@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pngtool: Pure-Node PNG Toolkit for Screenshots | Logismiko Labs</title>
+  <meta name="description" content="Zero-dependency TypeScript library for PNG screenshots: decode/encode, inspectImage metadata with dHash, pixel diffing, and vertical tiling, built on Node.js built-ins only." />
+  <meta name="author" content="Logismiko Labs" />
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="canonical" href="https://logismikolabs.github.io/pngtool/" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="pngtool: Logismiko Labs" />
+  <meta property="og:title" content="pngtool: Pure-Node PNG Toolkit for Screenshots" />
+  <meta property="og:description" content="Decode, inspect, diff, and tile PNG screenshots with zero dependencies. Extracted from screencheck." />
+  <meta property="og:url" content="https://logismikolabs.github.io/pngtool/" />
+
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="pngtool: Pure-Node PNG Toolkit for Screenshots" />
+  <meta name="twitter:description" content="Zero-dependency PNG decode/encode, dHash inspection, pixel diffing, and tiling for screenshots." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container nav-row">
+      <a class="brand" href="#">
+        <img src="./favicon.svg" alt="" width="26" height="26" />
+        <span>pngtool</span>
+        <span class="brand-pill">v0.1.0</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#usage">Usage</a>
+        <a href="https://logismikolabs.github.io/">Logismiko Labs</a>
+        <a href="https://github.com/logismikolabs/pngtool">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Logismiko Labs · Open Source</div>
+          <h1>PNG screenshots, handled in pure Node.</h1>
+          <p class="lead">
+            A zero-dependency TypeScript library that decodes and encodes PNGs, computes
+            perceptual hashes, diffs renders pixel by pixel, and tiles tall pages. Built on
+            <code>node:zlib</code> alone, extracted from
+            <a href="https://github.com/logismikolabs/screencheck">screencheck</a>.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#usage">Quick Start</a>
+            <a class="btn btn-ghost" href="https://github.com/logismikolabs/pngtool/releases/tag/v0.1.0">Download v0.1.0</a>
+            <a class="btn btn-ghost" href="https://github.com/logismikolabs/pngtool">View Source</a>
+          </div>
+          <div class="install-box">
+            <code id="install-cmd">npm install https://github.com/logismikolabs/pngtool/releases/download/v0.1.0/pngtool-0.1.0.tgz</code>
+            <button class="copy-btn" type="button" onclick="copyInstall()">Copy</button>
+          </div>
+        </div>
+        <div class="code-card">
+          <div class="code-head">
+            <span>TypeScript</span>
+            <span>API</span>
+          </div>
+          <pre><code>const meta = await inspectImage('./page--desktop.png');
+// { width, height, sha256, uniformityRatio, dhash }
+
+const dist = hammingDistance(meta.dhash, other.dhash);
+const diff = await comparePngImages(
+  './baseline.png', './current.png', './diff.png');</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <h2>Core Capabilities</h2>
+        <div class="feature-grid">
+          <article class="feature-card">
+            <h3>Pure-Node Codec</h3>
+            <p>8-bit non-interlaced PNG decode and encode on <code>node:zlib</code>, all five filters, zero dependencies and no native binaries to ship.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Inspection and dHash</h3>
+            <p>Dimensions, SHA-256, sampled uniformity for blank-page signals, and a 64-bit perceptual hash for near-duplicate detection.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Pixel Diffing</h3>
+            <p>Changed-pixel counts and ratios against a baseline, with optional highlighted diff PNGs for review.</p>
+          </article>
+          <article class="feature-card">
+            <h3>Vertical Tiling</h3>
+            <p>Tall full-page screenshots slice into overlapping tiles so small defects survive downstream review at full resolution.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="usage" class="section">
+      <div class="container">
+        <h2>Programmatic Usage</h2>
+        <div class="code-card">
+          <div class="code-head">
+            <span>TypeScript</span>
+            <span>API</span>
+          </div>
+          <pre><code>import { comparePngImages, inspectImage, slicePngVertically } from 'pngtool';
+
+const meta = await inspectImage('./full-page.png');
+const tiles = await slicePngVertically('./full-page.png', './tiles', 2000);
+const diff = await comparePngImages('./baseline.png', './current.png', './diff.png');</code></pre>
+        </div>
+        <p>
+          Powers the heuristics in <a href="https://logismikolabs.github.io/screencheck/">screencheck</a>,
+          which re-exports this entire surface. Decoding covers 8-bit non-interlaced PNGs
+          (grayscale, RGB, indexed, grayscale+alpha, RGBA); interlaced or 16-bit files return
+          <code>null</code> instead of partial pixels.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span>MIT License · Logismiko Labs</span>
+      <span><a href="https://github.com/logismikolabs/pngtool">GitHub</a></span>
+    </div>
+  </footer>
+
+  <script>
+    function copyInstall() {
+      const text = document.getElementById('install-cmd').textContent;
+      navigator.clipboard?.writeText(text);
+      const btn = document.querySelector('.copy-btn');
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1600);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# pngtool
+
+> Pure-Node PNG decode/encode, perceptual dHash, pixel diffing, and vertical tiling for screenshots. Zero dependencies, extracted from screencheck.
+
+- Repository: https://github.com/logismikolabs/pngtool
+- Documentation: https://logismikolabs.github.io/pngtool/
+- Latest Release: https://github.com/logismikolabs/pngtool/releases/tag/v0.1.0
+- Maintainer: Logismiko Labs (https://logismikolabs.github.io/)
+
+## Install
+
+npm install https://github.com/logismikolabs/pngtool/releases/download/v0.1.0/pngtool-0.1.0.tgz
+
+## Quick API Usage
+
+import { inspectImage, comparePngImages, slicePngVertically } from 'pngtool';
+
+const meta = await inspectImage('./page--desktop.png');
+const diff = await comparePngImages('./baseline.png', './current.png', './diff.png');
+const tiles = await slicePngVertically('./full-page.png', './tiles', 2000);

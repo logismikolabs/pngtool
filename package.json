@@ -1,0 +1,54 @@
+{
+  "name": "pngtool",
+  "version": "0.1.0",
+  "description": "Pure-Node PNG decode/encode, perceptual dHash, pixel diffing, and vertical tiling for screenshots. Zero dependencies.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [
+    "png",
+    "image",
+    "screenshot",
+    "perceptual-hash",
+    "dhash",
+    "pixel-diff",
+    "visual-testing",
+    "typescript"
+  ],
+  "author": "logismikolabs <logismikolabs@gmail.com>",
+  "license": "MIT",
+  "homepage": "https://github.com/logismikolabs/pngtool#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/logismikolabs/pngtool.git"
+  },
+  "bugs": {
+    "url": "https://github.com/logismikolabs/pngtool/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
