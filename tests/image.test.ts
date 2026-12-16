@@ -5,6 +5,8 @@ import { deflateSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   comparePngImages,
+  decodePngBuffer,
+  encodePng,
   hammingDistance,
   inspectImage,
   slicePngVertically,
@@ -69,6 +71,85 @@ export function createTestPng(
 }
 
 const tempDirs: string[] = [];
+
+function pngSignature(): Buffer {
+  return Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+}
+
+function createIndexedPng(
+  width: number,
+  height: number,
+  indices: number[],
+  palette: number[][],
+  alpha?: number[],
+): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 3;
+  const stride = width;
+  const raw = Buffer.alloc(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (1 + stride);
+    raw[rowStart] = 0;
+    for (let x = 0; x < width; x++) {
+      raw[rowStart + 1 + x] = indices[y * width + x];
+    }
+  }
+  const chunks = [
+    makeChunk('IHDR', ihdr),
+    makeChunk('PLTE', Buffer.from(palette.flat())),
+    ...(alpha ? [makeChunk('tRNS', Buffer.from(alpha))] : []),
+    makeChunk('IDAT', deflateSync(raw)),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ];
+  return Buffer.concat([pngSignature(), ...chunks]);
+}
+
+function paeth(a: number, b: number, c: number): number {
+  const p = a + b - c;
+  const pa = Math.abs(p - a);
+  const pb = Math.abs(p - b);
+  const pc = Math.abs(p - c);
+  if (pa <= pb && pa <= pc) return a;
+  if (pb <= pc) return b;
+  return c;
+}
+
+function createFilteredRgbPng(width: number, height: number, pixels: Uint8Array): Buffer {
+  const channels = 3;
+  const stride = width * channels;
+  const raw = Buffer.alloc(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    const filter = y % 5;
+    const rowStart = y * (1 + stride);
+    raw[rowStart] = filter;
+    for (let i = 0; i < stride; i++) {
+      const x = pixels[y * stride + i];
+      const a = i >= channels ? pixels[y * stride + i - channels] : 0;
+      const b = y > 0 ? pixels[(y - 1) * stride + i] : 0;
+      const c = y > 0 && i >= channels ? pixels[(y - 1) * stride + i - channels] : 0;
+      let pred = 0;
+      if (filter === 1) pred = a;
+      else if (filter === 2) pred = b;
+      else if (filter === 3) pred = (a + b) >> 1;
+      else if (filter === 4) pred = paeth(a, b, c);
+      raw[rowStart + 1 + i] = (x - pred) & 0xff;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    pngSignature(),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', deflateSync(raw)),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
@@ -135,5 +216,96 @@ describe('inspectImage', () => {
     expect(tiles!.length).toBe(3);
     expect(tiles![0].yOffset).toBe(0);
     expect(tiles![0].height).toBe(220);
+  });
+});
+
+describe('decodePngBuffer', () => {
+  it('decodes palette PNGs to RGB and applies tRNS alpha', () => {
+    const palette = [
+      [255, 0, 0],
+      [0, 0, 255],
+    ];
+    const opaque = decodePngBuffer(createIndexedPng(2, 1, [0, 1], palette));
+    expect(opaque).not.toBeNull();
+    expect(opaque!.channels).toBe(3);
+    expect(Array.from(opaque!.pixels)).toEqual([255, 0, 0, 0, 0, 255]);
+
+    const withAlpha = decodePngBuffer(createIndexedPng(2, 1, [0, 1], palette, [128]));
+    expect(withAlpha).not.toBeNull();
+    expect(withAlpha!.channels).toBe(4);
+    expect(Array.from(withAlpha!.pixels)).toEqual([255, 0, 0, 128, 0, 0, 255, 255]);
+  });
+
+  it('decodes all five PNG filter types', () => {
+    const width = 7;
+    const height = 10;
+    const pixels = new Uint8Array(width * height * 3);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 53 + 17) % 256;
+    const decoded = decodePngBuffer(createFilteredRgbPng(width, height, pixels));
+    expect(decoded).not.toBeNull();
+    expect(Array.from(decoded!.pixels)).toEqual(Array.from(pixels));
+  });
+
+  it('rejects oversized dimensions and malformed headers', () => {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(50000, 0);
+    ihdr.writeUInt32BE(50000, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
+    const bomb = Buffer.concat([
+      pngSignature(),
+      makeChunk('IHDR', ihdr),
+      makeChunk('IDAT', deflateSync(Buffer.alloc(16))),
+      makeChunk('IEND', Buffer.alloc(0)),
+    ]);
+    expect(decodePngBuffer(bomb)).toBeNull();
+
+    const badChunk = Buffer.concat([
+      pngSignature(),
+      makeChunk('IDAT', Buffer.alloc(0)),
+    ]);
+    expect(decodePngBuffer(badChunk)).toBeNull();
+  });
+});
+
+describe('input validation and edge cases', () => {
+  it('validates encodePng arguments', () => {
+    expect(() => encodePng(0, 1, 3, new Uint8Array())).toThrow(RangeError);
+    expect(() => encodePng(2, 2, 3, new Uint8Array(5))).toThrow(RangeError);
+  });
+
+  it('validates hammingDistance arguments', () => {
+    expect(() => hammingDistance('zz', '0')).toThrow(TypeError);
+    expect(() => hammingDistance('', '0')).toThrow(TypeError);
+    expect(hammingDistance('0000000000000000', '0000000000000001')).toBe(1);
+  });
+
+  it('tiles without gaps for small maxTileHeight and validates arguments', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'screencheck-img-'));
+    tempDirs.push(dir);
+    const filePath = path.join(dir, 'tall.png');
+    await writeFile(filePath, createTestPng(10, 200, () => [1, 2, 3]));
+
+    const tiles = await slicePngVertically(filePath, path.join(dir, 'tiles'), 80, 0);
+    expect(tiles!.map((t) => t.yOffset)).toEqual([0, 80, 160]);
+    expect(tiles!.map((t) => t.height)).toEqual([80, 80, 40]);
+
+    await expect(slicePngVertically(filePath, dir, 80, 80)).rejects.toThrow(RangeError);
+    await expect(slicePngVertically(filePath, dir, 0, 0)).rejects.toThrow(RangeError);
+  });
+
+  it('detects alpha-only changes in comparePngImages', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'screencheck-img-'));
+    tempDirs.push(dir);
+    const base = new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255]);
+    const curr = new Uint8Array([10, 20, 30, 0, 40, 50, 60, 255]);
+    const basePath = path.join(dir, 'a.png');
+    const currPath = path.join(dir, 'b.png');
+    await writeFile(basePath, encodePng(2, 1, 4, base));
+    await writeFile(currPath, encodePng(2, 1, 4, curr));
+
+    const result = await comparePngImages(basePath, currPath);
+    expect(result.comparable).toBe(true);
+    expect(result.changedPixels).toBe(1);
   });
 });

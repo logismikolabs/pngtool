@@ -43,6 +43,14 @@ export interface ImageDiffResult {
 }
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_DIMENSION = 65535;
+const MAX_PIXELS = 64_000_000;
+
+function assertPositiveInteger(value: number, name: string): void {
+  if (!Number.isInteger(value) || value <= 0) {
+    throw new RangeError(`${name} must be a positive integer`);
+  }
+}
 
 function crc32(buf: Buffer): number {
   let crc = 0xffffffff;
@@ -73,6 +81,15 @@ export function encodePng(
   channels: 3 | 4,
   pixels: Uint8Array,
 ): Buffer {
+  assertPositiveInteger(width, 'width');
+  assertPositiveInteger(height, 'height');
+  if (width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS) {
+    throw new RangeError(`image dimensions exceed limit (${MAX_DIMENSION}px, ${MAX_PIXELS} pixels)`);
+  }
+  const expectedLength = width * height * channels;
+  if (pixels.length !== expectedLength) {
+    throw new RangeError(`pixels length ${pixels.length} does not match ${expectedLength}`);
+  }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
@@ -134,6 +151,11 @@ export function decodePngBuffer(buf: Buffer): DecodedPng | null {
   if (buf.length < 33 || !buf.subarray(0, 8).equals(PNG_SIGNATURE)) {
     return null;
   }
+  const ihdrLength = buf.readUInt32BE(8);
+  const ihdrType = buf.toString('ascii', 12, 16);
+  if (ihdrLength !== 13 || ihdrType !== 'IHDR') {
+    return null;
+  }
 
   const width = buf.readUInt32BE(16);
   const height = buf.readUInt32BE(20);
@@ -145,8 +167,13 @@ export function decodePngBuffer(buf: Buffer): DecodedPng | null {
   if (bitDepth !== 8 || !channels || interlace !== 0 || width === 0 || height === 0) {
     return null;
   }
+  if (width > MAX_DIMENSION || height > MAX_DIMENSION || width * height > MAX_PIXELS) {
+    return null;
+  }
 
   const idatChunks: Buffer[] = [];
+  let palette: Buffer | undefined;
+  let trns: Buffer | undefined;
   let offset = 8;
   while (offset + 8 <= buf.length) {
     const length = buf.readUInt32BE(offset);
@@ -156,6 +183,10 @@ export function decodePngBuffer(buf: Buffer): DecodedPng | null {
     if (dataEnd > buf.length) break;
     if (type === 'IDAT') {
       idatChunks.push(buf.subarray(dataStart, dataEnd));
+    } else if (type === 'PLTE') {
+      palette = buf.subarray(dataStart, dataEnd);
+    } else if (type === 'tRNS') {
+      trns = buf.subarray(dataStart, dataEnd);
     } else if (type === 'IEND') {
       break;
     }
@@ -166,25 +197,34 @@ export function decodePngBuffer(buf: Buffer): DecodedPng | null {
     return null;
   }
 
+  const indexed = colorType === 3;
+  if (indexed && (!palette || palette.length < 3)) {
+    return null;
+  }
+
+  const rawStride = width * channels;
+  const expectedRawLength = height * (1 + rawStride);
+
   try {
-    const raw = inflateSync(Buffer.concat(idatChunks));
-    const stride = width * channels;
-    if (raw.length < height * (1 + stride)) {
+    const raw = inflateSync(Buffer.concat(idatChunks), {
+      maxOutputLength: expectedRawLength,
+    });
+    if (raw.length < expectedRawLength) {
       return null;
     }
 
-    const pixels = new Uint8Array(height * stride);
+    const unfiltered = new Uint8Array(height * rawStride);
     for (let y = 0; y < height; y++) {
-      const rowStart = y * (1 + stride);
+      const rowStart = y * (1 + rawStride);
       const filter = raw[rowStart];
-      const outRowStart = y * stride;
-      const prevRowStart = (y - 1) * stride;
+      const outRowStart = y * rawStride;
+      const prevRowStart = (y - 1) * rawStride;
 
-      for (let i = 0; i < stride; i++) {
+      for (let i = 0; i < rawStride; i++) {
         const x = raw[rowStart + 1 + i];
-        const a = i >= channels ? pixels[outRowStart + i - channels] : 0;
-        const b = y > 0 ? pixels[prevRowStart + i] : 0;
-        const c = y > 0 && i >= channels ? pixels[prevRowStart + i - channels] : 0;
+        const a = i >= channels ? unfiltered[outRowStart + i - channels] : 0;
+        const b = y > 0 ? unfiltered[prevRowStart + i] : 0;
+        const c = y > 0 && i >= channels ? unfiltered[prevRowStart + i - channels] : 0;
 
         let val: number;
         switch (filter) {
@@ -206,11 +246,33 @@ export function decodePngBuffer(buf: Buffer): DecodedPng | null {
           default:
             return null;
         }
-        pixels[outRowStart + i] = val;
+        unfiltered[outRowStart + i] = val;
       }
     }
 
-    return { width, height, channels, pixels };
+    if (!indexed) {
+      return { width, height, channels, pixels: unfiltered };
+    }
+
+    const paletteEntries = Math.floor(palette!.length / 3);
+    const hasAlpha = trns !== undefined && trns.length > 0;
+    const outChannels = hasAlpha ? 4 : 3;
+    const pixels = new Uint8Array(width * height * outChannels);
+    for (let i = 0; i < width * height; i++) {
+      const index = unfiltered[i];
+      if (index >= paletteEntries) {
+        return null;
+      }
+      const src = i * outChannels;
+      pixels[src] = palette![index * 3];
+      pixels[src + 1] = palette![index * 3 + 1];
+      pixels[src + 2] = palette![index * 3 + 2];
+      if (hasAlpha) {
+        pixels[src + 3] = index < trns!.length ? trns![index] : 255;
+      }
+    }
+
+    return { width, height, channels: outChannels, pixels };
   } catch {
     return null;
   }
@@ -280,6 +342,10 @@ function computeDhash(decoded: DecodedPng): string {
  * Compute Hamming distance between two 64-bit hex perceptual hashes.
  */
 export function hammingDistance(hashA: string, hashB: string): number {
+  const isHex = (value: string): boolean => /^[0-9a-f]+$/i.test(value) && value.length <= 16;
+  if (typeof hashA !== 'string' || typeof hashB !== 'string' || !isHex(hashA) || !isHex(hashB)) {
+    throw new TypeError('hashes must be 1-16 character hexadecimal strings');
+  }
   let xor = BigInt(`0x${hashA}`) ^ BigInt(`0x${hashB}`);
   let dist = 0;
   while (xor > 0n) {
@@ -296,14 +362,24 @@ function parseJpegDimensions(buf: Buffer): { width?: number; height?: number } {
   let offset = 2;
   while (offset + 4 <= buf.length) {
     if (buf[offset] !== 0xff) break;
-    const marker = buf[offset + 1];
+    let marker = buf[offset + 1];
     offset += 2;
-    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) {
+    while (marker === 0xff && offset < buf.length) {
+      marker = buf[offset];
+      offset++;
+    }
+    if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x00) {
       continue;
     }
     if (offset + 2 > buf.length) break;
     const segLen = buf.readUInt16BE(offset);
-    if (marker >= 0xc0 && marker <= 0xc3 && offset + 7 <= buf.length) {
+    const isSof =
+      marker >= 0xc0 &&
+      marker <= 0xcf &&
+      marker !== 0xc4 &&
+      marker !== 0xc8 &&
+      marker !== 0xcc;
+    if (isSof && offset + 7 <= buf.length) {
       const height = buf.readUInt16BE(offset + 3);
       const width = buf.readUInt16BE(offset + 5);
       return { width, height };
@@ -366,6 +442,10 @@ export async function slicePngVertically(
   maxTileHeight: number,
   overlap = 150,
 ): Promise<ImageTile[] | null> {
+  assertPositiveInteger(maxTileHeight, 'maxTileHeight');
+  if (!Number.isInteger(overlap) || overlap < 0 || overlap >= maxTileHeight) {
+    throw new RangeError('overlap must be an integer >= 0 and < maxTileHeight');
+  }
   const buf = await readFile(filePath);
   const decoded = decodePngBuffer(buf);
   if (!decoded || (decoded.channels !== 3 && decoded.channels !== 4)) {
@@ -377,7 +457,7 @@ export async function slicePngVertically(
 
   await mkdir(outDir, { recursive: true });
   const stride = decoded.width * decoded.channels;
-  const step = Math.max(100, maxTileHeight - overlap);
+  const step = maxTileHeight - overlap;
   const baseName = path.basename(filePath, path.extname(filePath));
   const tiles: ImageTile[] = [];
 
@@ -437,21 +517,30 @@ export async function comparePngImages(
   const diffPixels = diffOutPath ? new Uint8Array(totalPixels * 3) : null;
   let changedPixels = 0;
 
-  for (let i = 0; i < totalPixels; i++) {
-    const bi = i * base.channels;
-    const ci = i * curr.channels;
-    const br = base.pixels[bi];
-    const bg = base.channels >= 3 ? base.pixels[bi + 1] : br;
-    const bb = base.channels >= 3 ? base.pixels[bi + 2] : br;
+  const readPixel = (d: DecodedPng, i: number): [number, number, number, number] => {
+    const idx = i * d.channels;
+    if (d.channels >= 3) {
+      return [
+        d.pixels[idx],
+        d.pixels[idx + 1],
+        d.pixels[idx + 2],
+        d.channels === 4 ? d.pixels[idx + 3] : 255,
+      ];
+    }
+    const gray = d.pixels[idx];
+    return [gray, gray, gray, d.channels === 2 ? d.pixels[idx + 1] : 255];
+  };
+  const compareAlpha = base.channels === 2 || base.channels === 4 || curr.channels === 2 || curr.channels === 4;
 
-    const cr = curr.pixels[ci];
-    const cg = curr.channels >= 3 ? curr.pixels[ci + 1] : cr;
-    const cb = curr.channels >= 3 ? curr.pixels[ci + 2] : cr;
+  for (let i = 0; i < totalPixels; i++) {
+    const [br, bg, bb, ba] = readPixel(base, i);
+    const [cr, cg, cb, ca] = readPixel(curr, i);
 
     const changed =
       Math.abs(br - cr) > channelThreshold ||
       Math.abs(bg - cg) > channelThreshold ||
-      Math.abs(bb - cb) > channelThreshold;
+      Math.abs(bb - cb) > channelThreshold ||
+      (compareAlpha && Math.abs(ba - ca) > channelThreshold);
 
     if (changed) {
       changedPixels++;
