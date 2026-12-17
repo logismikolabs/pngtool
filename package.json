@@ -19,8 +19,10 @@
     "build": "tsc",
     "prepublishOnly": "npm run typecheck && npm run build && npm test",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "typecheck:tests": "tsc -p tsconfig.test.json"
   },
   "keywords": [
     "png",
@@ -48,6 +50,7 @@
   "dependencies": {},
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

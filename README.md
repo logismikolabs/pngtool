@@ -103,7 +103,7 @@ const tiles = await slicePngVertically('./full-page.png', './tiles', 2000);
 - `encodePng(width: number, height: number, channels: 3 | 4, pixels: Uint8Array): Buffer`
 - `hammingDistance(hashA: string, hashB: string): number`
 - `comparePngImages(baselinePath: string, currentPath: string, diffOutPath?: string, channelThreshold?: number): Promise<ImageDiffResult>` (default threshold 10 per channel)
-- `slicePngVertically(filePath: string, outDir: string, maxTileHeight: number, overlap?: number): Promise<ImageTile[] | null>` (default overlap 150)
+- `slicePngVertically(filePath: string, outDir: string, maxTileHeight: number, overlap?: number): Promise<ImageTile[] | null>` (default overlap 150; RGB/RGBA PNGs only; `maxTileHeight` must be positive and `overlap` must be less than it)
 
 Types: `ImageMetadata`, `DecodedPng`, `ImageDiffResult`, `ImageTile`.
 

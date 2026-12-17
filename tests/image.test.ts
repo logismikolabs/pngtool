@@ -70,6 +70,37 @@ export function createTestPng(
   ]);
 }
 
+function createGrayscalePng(
+  width: number,
+  height: number,
+  colorType: 0 | 4,
+  pixelAt: (x: number, y: number) => number[],
+): Buffer {
+  const channels = colorType === 0 ? 1 : 2;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8;
+  ihdr[9] = colorType;
+  const stride = width * channels;
+  const raw = Buffer.alloc(height * (1 + stride));
+  for (let y = 0; y < height; y++) {
+    const rowStart = y * (1 + stride);
+    for (let x = 0; x < width; x++) {
+      const values = pixelAt(x, y);
+      for (let c = 0; c < channels; c++) {
+        raw[rowStart + 1 + x * channels + c] = values[c] ?? 0;
+      }
+    }
+  }
+  return Buffer.concat([
+    pngSignature(),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', deflateSync(raw)),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
 const tempDirs: string[] = [];
 
 function pngSignature(): Buffer {
@@ -244,6 +275,86 @@ describe('decodePngBuffer', () => {
     const decoded = decodePngBuffer(createFilteredRgbPng(width, height, pixels));
     expect(decoded).not.toBeNull();
     expect(Array.from(decoded!.pixels)).toEqual(Array.from(pixels));
+  });
+
+  it('decodes grayscale and grayscale+alpha PNGs', () => {
+    const gray = decodePngBuffer(createGrayscalePng(3, 2, 0, (x, y) => [(x + y * 3) * 20]));
+    expect(gray).not.toBeNull();
+    expect(gray!.channels).toBe(1);
+    expect(Array.from(gray!.pixels)).toEqual([0, 20, 40, 60, 80, 100]);
+
+    const grayAlpha = decodePngBuffer(
+      createGrayscalePng(2, 1, 4, (x) => [x === 0 ? 10 : 30, x === 0 ? 255 : 128]),
+    );
+    expect(grayAlpha).not.toBeNull();
+    expect(grayAlpha!.channels).toBe(2);
+    expect(Array.from(grayAlpha!.pixels)).toEqual([10, 255, 30, 128]);
+  });
+
+  it('rejects 16-bit and interlaced PNGs', () => {
+    const make = (bitDepth: number, interlace: number): Buffer => {
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(1, 0);
+      ihdr.writeUInt32BE(1, 4);
+      ihdr[8] = bitDepth;
+      ihdr[9] = 2;
+      ihdr[12] = interlace;
+      return Buffer.concat([
+        pngSignature(),
+        makeChunk('IHDR', ihdr),
+        makeChunk('IDAT', deflateSync(Buffer.alloc(16))),
+        makeChunk('IEND', Buffer.alloc(0)),
+      ]);
+    };
+    expect(decodePngBuffer(make(16, 0))).toBeNull();
+    expect(decodePngBuffer(make(8, 1))).toBeNull();
+  });
+
+  it('parses JPEG dimensions from a SOF marker', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'screencheck-img-'));
+    tempDirs.push(dir);
+    const jpeg = Buffer.from([
+      0xff, 0xd8, // SOI
+      0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x01, 0x00, 0x01,
+      0x00, 0x00, // APP0 payload
+      0xff, 0xc2, 0x00, 0x11, 0x08, 0x01, 0x2c, 0x02, 0x58, 0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x01,
+      0x03, 0x11, 0x01, // SOF2: 300x600
+      0xff, 0xd9, // EOI
+    ]);
+    const filePath = path.join(dir, 'photo.jpg');
+    await writeFile(filePath, jpeg);
+
+    const meta = await inspectImage(filePath);
+    expect(meta.format).toBe('jpeg');
+    expect(meta.width).toBe(600);
+    expect(meta.height).toBe(300);
+    expect(meta.dhash).toBeUndefined();
+  });
+
+  it('reports dimension mismatch and rejects invalid filter bytes', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'screencheck-img-'));
+    tempDirs.push(dir);
+    const a = path.join(dir, 'a.png');
+    const b = path.join(dir, 'b.png');
+    await writeFile(a, createTestPng(4, 4, () => [1, 2, 3]));
+    await writeFile(b, createTestPng(5, 4, () => [1, 2, 3]));
+    const diff = await comparePngImages(a, b);
+    expect(diff.comparable).toBe(false);
+    expect(diff.baselineWidth).toBe(4);
+    expect(diff.currentWidth).toBe(5);
+
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(1, 0);
+    ihdr.writeUInt32BE(1, 4);
+    ihdr[8] = 8;
+    ihdr[9] = 2;
+    const badFilter = Buffer.concat([
+      pngSignature(),
+      makeChunk('IHDR', ihdr),
+      makeChunk('IDAT', deflateSync(Buffer.from([9, 1, 2, 3]))),
+      makeChunk('IEND', Buffer.alloc(0)),
+    ]);
+    expect(decodePngBuffer(badFilter)).toBeNull();
   });
 
   it('rejects oversized dimensions and malformed headers', () => {
